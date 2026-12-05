@@ -5,6 +5,7 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recha
 import { CalendarCheck, CalendarPlus, Layers, UserCheck, Users } from 'lucide-react';
 import { apiFetch, getApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { formatCancellationSummary } from '../lib/time';
 import { StatusPill, statusToPill } from '../components/StatusPill';
 import { Button } from '../components/Button';
 import { ErrorState, PageSkeleton } from '../components/StateViews';
@@ -56,6 +57,9 @@ interface AdminDashboardResponse {
     studentsCount?: number;
     status?: string;
     cancelReason?: string | null;
+    cancelledAt?: string | null;
+    cancelledAtIst?: string | null;
+    cancelledByLabel?: string | null;
     startTime?: string;
     endTime?: string;
     startsAtUtc?: string;
@@ -494,9 +498,16 @@ export function AdminDashboardPage() {
                             {c.trainerLabel || c.trainerName}
                           </span>
                         </div>
-                        {isCancelled && c.cancelReason && (
-                          <p className="text-[11px] text-red-300 truncate">
-                            Reason: {c.cancelReason}
+                        {isCancelled && (c.cancelReason || c.cancelledByLabel || c.cancelledAt) && (
+                          <p className="text-[11px] text-red-300">
+                            {formatCancellationSummary({
+                              cancelReason: c.cancelReason,
+                              cancelledByLabel: c.cancelledByLabel,
+                              cancelledAt: c.cancelledAt,
+                              cancelledAtIst: c.cancelledAtIst,
+                              timeFormat: user?.settings?.timeFormat,
+                              prefix: 'Reason',
+                            })}
                           </p>
                         )}
                       </div>

@@ -15,7 +15,7 @@ import {
 import { apiFetch, getApiUrl } from '../lib/api';
 import { getClassWindowStatus } from '../lib/classWindow';
 import { useAuth } from '../context/AuthContext';
-import { formatReadableDateTime } from '../lib/time';
+import { formatCancellationSummary, formatReadableDateTime } from '../lib/time';
 import { Card, CardHeader } from '../components/Card';
 import { JoinClassButton } from '../components/JoinClassButton';
 import { StatusPill, statusToPill } from '../components/StatusPill';
@@ -45,6 +45,9 @@ interface StudentDashboardResponse {
     trainerPhotoUrl: string | null;
     status: string;
     cancelReason: string | null;
+    cancelledAt?: string | null;
+    cancelledAtIst?: string | null;
+    cancelledByLabel?: string | null;
     classLink: string | null;
     studentsCanSeeJoinLink: boolean;
   } | null;
@@ -174,9 +177,16 @@ export function StudentDashboardPage() {
               <span>· Topic: {nc.topicTitle}</span>
             </div>
 
-            {nc.status === 'CANCELLED' && nc.cancelReason && (
+            {nc.status === 'CANCELLED' && (nc.cancelReason || nc.cancelledByLabel || nc.cancelledAt) && (
               <p className="text-xs text-red-300 bg-academy-pill-redBg/60 border border-red-500/25 rounded-xl px-3 py-2 inline-block">
-                Cancelled reason: {nc.cancelReason}
+                {formatCancellationSummary({
+                  cancelReason: nc.cancelReason,
+                  cancelledByLabel: nc.cancelledByLabel,
+                  cancelledAt: nc.cancelledAt,
+                  cancelledAtIst: nc.cancelledAtIst,
+                  timeFormat,
+                  prefix: 'Cancelled reason',
+                })}
               </p>
             )}
           </div>

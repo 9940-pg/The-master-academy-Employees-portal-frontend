@@ -5,6 +5,7 @@ import { Clock } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiFetch } from '../lib/api';
 import { getClassWindowStatus } from '../lib/classWindow';
+import { formatCancellationSummary } from '../lib/time';
 import { AddSessionForm, BatchOption } from '../components/AddSessionForm';
 import { Card, CardHeader } from '../components/Card';
 import { JoinClassButton } from '../components/JoinClassButton';
@@ -30,6 +31,11 @@ interface TrainerDashboardResponse {
     topicTitle: string;
     provider: 'ZOOM' | 'INTERNAL';
     classLink: string | null;
+    status?: string;
+    cancelReason?: string | null;
+    cancelledAt?: string | null;
+    cancelledAtIst?: string | null;
+    cancelledByLabel?: string | null;
     joinWindow: {
       joinEnabled: boolean;
       activatesAtUtc?: string;
@@ -154,6 +160,18 @@ export function TrainerDashboardPage() {
               Topic: {hero.topicTitle} ·{' '}
               {hero.provider === 'ZOOM' ? 'Live on Zoom' : 'In-house Classroom'}
             </p>
+            {hero.status === 'CANCELLED' &&
+              (hero.cancelReason || hero.cancelledByLabel || hero.cancelledAt) && (
+                <p className="text-xs text-red-300 mt-2">
+                  {formatCancellationSummary({
+                    cancelReason: hero.cancelReason,
+                    cancelledByLabel: hero.cancelledByLabel,
+                    cancelledAt: hero.cancelledAt,
+                    cancelledAtIst: hero.cancelledAtIst,
+                    timeFormat: user?.settings?.timeFormat,
+                  })}
+                </p>
+              )}
           </div>
 
           <div className="shrink-0 w-full md:w-auto">

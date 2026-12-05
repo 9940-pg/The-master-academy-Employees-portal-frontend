@@ -83,3 +83,32 @@ export function formatReadableDateTime(
     isoString: d.toISOString(),
   };
 }
+
+/**
+ * Formats a consistent class cancellation summary showing reason, actor name/role, and exact date & time.
+ */
+export function formatCancellationSummary(opts: {
+  cancelReason?: string | null;
+  cancelledByLabel?: string | null;
+  cancelledAt?: string | Date | null;
+  cancelledAtIst?: string | null;
+  timeFormat?: '12h' | '24h';
+  prefix?: string;
+}): string {
+  const parts: string[] = [];
+  if (opts.cancelReason) {
+    parts.push(`${opts.prefix || 'Cancelled'}: ${opts.cancelReason}`);
+  } else {
+    parts.push(opts.prefix || 'Class cancelled');
+  }
+  if (opts.cancelledByLabel) {
+    parts.push(`by ${opts.cancelledByLabel}`);
+  }
+  const dt = formatReadableDateTime(opts.cancelledAt, opts.timeFormat || '12h');
+  if (dt) {
+    parts.push(`on Date: ${dt.dateLabel}, Time: ${dt.timeLabel}`);
+  } else if (opts.cancelledAtIst) {
+    parts.push(`on ${opts.cancelledAtIst}`);
+  }
+  return parts.join(' · ');
+}

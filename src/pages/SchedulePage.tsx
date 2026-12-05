@@ -35,7 +35,7 @@ import {
   RescheduleClassModal,
   ScheduleConflictModal,
 } from '../components/ScheduleModals';
-import { getTodayIstDateInput } from '../lib/time';
+import { formatCancellationSummary, getTodayIstDateInput } from '../lib/time';
 
 interface ScheduledClassItem {
   id: string;
@@ -60,6 +60,8 @@ interface ScheduledClassItem {
   endAt: string;
   status: string;
   cancelReason: string | null;
+  cancelledAt?: string | null;
+  cancelledAtIst?: string | null;
   cancelledByLabel: string | null;
   matchedTerms?: string[];
 }
@@ -713,10 +715,16 @@ export function SchedulePage() {
                     </span>
                   </div>
 
-                  {isCancelled && sc.cancelReason && (
+                  {isCancelled && (sc.cancelReason || sc.cancelledByLabel || sc.cancelledAt) && (
                     <p className="text-xs text-red-300">
-                      Reason: {sc.cancelReason}
-                      {sc.cancelledByLabel ? ` · by ${sc.cancelledByLabel}` : ''}
+                      {formatCancellationSummary({
+                        cancelReason: sc.cancelReason,
+                        cancelledByLabel: sc.cancelledByLabel,
+                        cancelledAt: sc.cancelledAt,
+                        cancelledAtIst: sc.cancelledAtIst,
+                        timeFormat: user?.settings?.timeFormat,
+                        prefix: 'Reason',
+                      })}
                     </p>
                   )}
                 </div>

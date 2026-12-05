@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Calendar, CalendarPlus, GraduationCap, LayoutGrid, Pencil } from 'lucide-react';
 import { apiFetch, getApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { formatCancellationSummary } from '../lib/time';
 import { StatusPill, statusToPill } from '../components/StatusPill';
 import { Button } from '../components/Button';
 import { WeeklyTimetable } from '../components/WeeklyTimetable';
@@ -47,6 +48,9 @@ interface ScheduledClassItem {
   timeRangeIst: string;
   status: string;
   cancelReason: string | null;
+  cancelledAt?: string | null;
+  cancelledAtIst?: string | null;
+  cancelledByLabel?: string | null;
   topicTitle: string;
   classLink: string | null;
   startAt: string;
@@ -169,8 +173,18 @@ export function MyClassesPage() {
                     </div>
                     <p className="text-academy-muted truncate mt-0.5">
                       {sc.batchName} · {sc.trainerLabel}
-                      {isCancelled && sc.cancelReason ? ` · Cancelled: ${sc.cancelReason}` : ''}
                     </p>
+                    {isCancelled && (sc.cancelReason || sc.cancelledByLabel || sc.cancelledAt) && (
+                      <p className="text-[11px] text-red-300 mt-0.5">
+                        {formatCancellationSummary({
+                          cancelReason: sc.cancelReason,
+                          cancelledByLabel: sc.cancelledByLabel,
+                          cancelledAt: sc.cancelledAt,
+                          cancelledAtIst: sc.cancelledAtIst,
+                          timeFormat: user?.settings?.timeFormat,
+                        })}
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <a

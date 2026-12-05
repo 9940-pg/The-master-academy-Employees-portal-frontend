@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Calendar, CalendarPlus, Copy, Users } from 'lucide-react';
 import { apiFetch, ApiError, getApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { formatCancellationSummary } from '../lib/time';
 import { useToast } from '../context/ToastContext';
 import { StatusPill, statusToPill } from '../components/StatusPill';
 import { UserAvatar } from '../components/UserAvatar';
@@ -29,6 +30,8 @@ interface ScheduledClassRow {
   timeRangeIst: string;
   status: string;
   cancelReason: string | null;
+  cancelledAt?: string | null;
+  cancelledAtIst?: string | null;
   cancelledByLabel: string | null;
   topicTitle: string;
 }
@@ -318,10 +321,18 @@ export function BatchDetailPage() {
                       </span>
                       <StatusPill label={sPill.label} variant={sPill.variant} />
                     </div>
-                    <p className="text-xs text-academy-muted">
-                      Topic: {sc.topicTitle}
-                      {isCancelled && sc.cancelReason ? ` · Cancelled: ${sc.cancelReason}` : ''}
-                    </p>
+                    <p className="text-xs text-academy-muted">Topic: {sc.topicTitle}</p>
+                    {isCancelled && (sc.cancelReason || sc.cancelledByLabel || sc.cancelledAt) && (
+                      <p className="text-xs text-red-300 mt-0.5">
+                        {formatCancellationSummary({
+                          cancelReason: sc.cancelReason,
+                          cancelledByLabel: sc.cancelledByLabel,
+                          cancelledAt: sc.cancelledAt,
+                          cancelledAtIst: sc.cancelledAtIst,
+                          timeFormat: user?.settings?.timeFormat,
+                        })}
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <a
