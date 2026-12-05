@@ -179,6 +179,7 @@ export function RescheduleClassModal({
   initialDate,
   initialStartTime,
   initialEndTime,
+  initialClassLink,
   submitting,
   onSubmit,
   onClose,
@@ -188,14 +189,22 @@ export function RescheduleClassModal({
   initialDate: string;
   initialStartTime: string;
   initialEndTime: string;
+  initialClassLink?: string | null;
   submitting: boolean;
-  onSubmit: (vals: { date: string; startTime: string; endTime: string; reason: string }) => void;
+  onSubmit: (vals: {
+    date: string;
+    startTime: string;
+    endTime: string;
+    reason: string;
+    classLink?: string | null;
+  }) => void;
   onClose: () => void;
 }) {
   const [date, setDate] = useState(initialDate);
   const [startTime, setStartTime] = useState(initialStartTime);
   const [endTime, setEndTime] = useState(initialEndTime);
   const [reason, setReason] = useState('');
+  const [classLink, setClassLink] = useState(initialClassLink || '');
 
   useEffect(() => {
     if (open) {
@@ -203,8 +212,9 @@ export function RescheduleClassModal({
       setStartTime(initialStartTime);
       setEndTime(initialEndTime);
       setReason('');
+      setClassLink(initialClassLink || '');
     }
-  }, [open, initialDate, initialStartTime, initialEndTime]);
+  }, [open, initialDate, initialStartTime, initialEndTime, initialClassLink]);
 
   return (
     <Modal
@@ -213,10 +223,22 @@ export function RescheduleClassModal({
       size="md"
       title="Reschedule class"
       description={classLabel}
-      hasUnsavedChanges={reason.trim().length > 0 || date !== initialDate || startTime !== initialStartTime || endTime !== initialEndTime}
+      hasUnsavedChanges={
+        reason.trim().length > 0 ||
+        date !== initialDate ||
+        startTime !== initialStartTime ||
+        endTime !== initialEndTime ||
+        classLink.trim() !== (initialClassLink || '')
+      }
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ date, startTime, endTime, reason });
+        onSubmit({
+          date,
+          startTime,
+          endTime,
+          reason,
+          classLink: classLink.trim() || null,
+        });
       }}
       footer={
         <>
@@ -242,6 +264,18 @@ export function RescheduleClassModal({
           <label className="block text-xs font-medium text-academy-muted mb-1">End (IST)</label>
           <DateTimeInput kind="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
         </div>
+      </div>
+      <div>
+        <label className="block text-xs font-medium text-academy-muted mb-1">
+          Class / Meeting Link (optional)
+        </label>
+        <input
+          type="url"
+          value={classLink}
+          onChange={(e) => setClassLink(e.target.value)}
+          placeholder="https://zoom.us/j/... (leave blank to use batch default link)"
+          className="w-full academy-input min-h-[44px] px-3.5 text-sm"
+        />
       </div>
       <div>
         <label className="block text-xs font-medium text-academy-muted mb-1">Reason (optional)</label>

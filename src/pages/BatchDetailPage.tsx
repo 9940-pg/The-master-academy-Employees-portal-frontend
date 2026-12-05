@@ -29,6 +29,7 @@ interface ScheduledClassRow {
   endTime: string;
   timeRangeIst: string;
   status: string;
+  classLink?: string | null;
   cancelReason: string | null;
   cancelledAt?: string | null;
   cancelledAtIst?: string | null;
@@ -119,7 +120,19 @@ export function BatchDetailPage() {
   });
 
   const rescheduleMutation = useMutation({
-    mutationFn: ({ classId, vals }: { classId: string; vals: { date: string; startTime: string; endTime: string; reason: string } }) =>
+    mutationFn: ({
+      classId,
+      vals,
+    }: {
+      classId: string;
+      vals: {
+        date: string;
+        startTime: string;
+        endTime: string;
+        reason: string;
+        classLink?: string | null;
+      };
+    }) =>
       apiFetch(`/schedule/${classId}/reschedule`, {
         method: 'PATCH',
         body: JSON.stringify(vals),
@@ -456,6 +469,7 @@ export function BatchDetailPage() {
           initialDate={rescheduleTarget.dateInput}
           initialStartTime={rescheduleTarget.startTime}
           initialEndTime={rescheduleTarget.endTime}
+          initialClassLink={rescheduleTarget.classLink}
           submitting={rescheduleMutation.isPending}
           onClose={() => setRescheduleTarget(null)}
           onSubmit={(vals) =>

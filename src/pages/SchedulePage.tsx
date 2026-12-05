@@ -94,6 +94,7 @@ export function SchedulePage() {
   const [newDate, setNewDate] = useState(getTodayIstDateInput());
   const [newStartTime, setNewStartTime] = useState('15:00');
   const [newEndTime, setNewEndTime] = useState('17:00');
+  const [newClassLink, setNewClassLink] = useState('');
 
   const [liveConflict, setLiveConflict] = useState<{
     available: boolean;
@@ -119,9 +120,14 @@ export function SchedulePage() {
   const { data: batchesData } = useQuery({
     queryKey: ['batches', trackId],
     queryFn: () =>
-      apiFetch<{ batches: Array<{ id: string; name: string; courseShortName: string }> }>(
-        `/batches${trackId !== 'all' ? `?trackId=${trackId}` : ''}`,
-      ),
+      apiFetch<{
+        batches: Array<{
+          id: string;
+          name: string;
+          courseShortName: string;
+          classLink?: string | null;
+        }>;
+      }>(`/batches${trackId !== 'all' ? `?trackId=${trackId}` : ''}`),
   });
 
   const { data, isLoading, isError, refetch } = useQuery({
@@ -154,6 +160,7 @@ export function SchedulePage() {
           startTime: newStartTime,
           endTime: newEndTime,
           ...(newBatchId ? { batchId: newBatchId } : {}),
+          ...(newClassLink.trim() ? { classLink: newClassLink.trim() } : {}),
         });
         const res = await apiFetch<{
           available: boolean;
@@ -166,7 +173,7 @@ export function SchedulePage() {
       }
     }, 220);
     return () => clearTimeout(timer);
-  }, [createOpen, newDate, newStartTime, newEndTime, newBatchId]);
+  }, [createOpen, newDate, newStartTime, newEndTime, newBatchId, newClassLink]);
 
   const scheduleMutation = useMutation({
     mutationFn: () =>
@@ -177,10 +184,12 @@ export function SchedulePage() {
           date: newDate,
           startTime: newStartTime,
           endTime: newEndTime,
+          ...(newClassLink.trim() ? { classLink: newClassLink.trim() } : {}),
         }),
       }),
     onSuccess: () => {
       setCreateOpen(false);
+      setNewClassLink('');
       queryClient.invalidateQueries({ queryKey: ['schedule'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['trainer-dashboard'] });
@@ -247,16 +256,18 @@ export function SchedulePage() {
       startTime,
       endTime,
       reason,
+      classLink,
     }: {
       id: string;
       date: string;
       startTime: string;
       endTime: string;
       reason: string;
+      classLink?: string | null;
     }) =>
       apiFetch(`/schedule/${id}/reschedule`, {
         method: 'PATCH',
-        body: JSON.stringify({ date, startTime, endTime, reason }),
+        body: JSON.stringify({ date, startTime, endTime, reason, classLink }),
       }),
     onSuccess: () => {
       setReschedTarget(null);
@@ -862,6 +873,27 @@ export function SchedulePage() {
           </div>
         </div>
 
+        <div className="min-w-0">
+          <label className="block text-xs font-medium text-academy-muted mb-1">
+            Class / Meeting Link (optional)
+          </label>
+          <input
+            type="url"
+            value={newClassLink}
+            onChange={(e) => setNewClassLink(e.target.value)}
+            placeholder={
+              batchesData?.batches.find((b) => b.id === newBatchId)?.classLink ||
+              'https://zoom.us/j/... (leave blank to use batch default link)'
+            }
+            className="w-full academy-input min-h-[44px] px-3.5 text-sm"
+          />
+          {batchesData?.batches.find((b) => b.id === newBatchId)?.classLink && (
+            <p className="text-[11px] text-academy-muted mt-1 truncate">
+              Batch default: {batchesData?.batches.find((b) => b.id === newBatchId)?.classLink}
+            </p>
+          )}
+        </div>
+
         {liveConflict && !liveConflict.available && liveConflict.conflict && (
           <div className="rounded-xl bg-academy-pill-amberBg/70 border border-amber-400/30 p-3.5 space-y-2">
             <div className="flex items-center gap-2 text-xs font-bold text-amber-300">
@@ -932,6 +964,7 @@ export function SchedulePage() {
           initialDate={reschedTarget.dateInput}
           initialStartTime={reschedTarget.startTime}
           initialEndTime={reschedTarget.endTime}
+          initialClassLink={reschedTarget.classLink}
           submitting={rescheduleMutation.isPending}
           onSubmit={(vals) => rescheduleMutation.mutate({ id: reschedTarget.id, ...vals })}
           onClose={() => setReschedTarget(null)}
