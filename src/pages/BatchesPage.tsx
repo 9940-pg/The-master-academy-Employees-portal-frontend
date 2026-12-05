@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -8,13 +8,16 @@ import {
   Layers,
   LayoutGrid,
   MoreVertical,
+  Search,
   Table as TableIcon,
+  X,
 } from 'lucide-react';
 import { apiFetch, ApiError, getApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getTodayIstDateInput } from '../lib/time';
 import { Button } from '../components/Button';
+import { HighlightText } from '../components/HighlightText';
 import { WeeklyTimetable } from '../components/WeeklyTimetable';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
 import { Select } from '../components/Select';
@@ -48,6 +51,7 @@ interface BatchItem {
   status: 'ACTIVE' | 'UPCOMING' | 'COMPLETED' | 'INACTIVE';
   schedules?: Array<{ dayOfWeek: number; startTime: string; endTime: string }>;
   joinWindow?: { joinEnabled: boolean; startsAtUtc?: string; endsAtUtc?: string };
+  matchedTerms?: string[];
 }
 
 export function BatchesPage() {
@@ -63,10 +67,21 @@ export function BatchesPage() {
   } | null>(null);
 
   const [viewMode, setViewMode] = useState<'table' | 'cards' | 'timetable'>('table');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
   const [sortBy, setSortBy] = useState<'name' | 'studentsCount'>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [searchInput]);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const pageSize = 8;
 
@@ -82,8 +97,13 @@ export function BatchesPage() {
   const [status, setStatus] = useState<'ACTIVE' | 'UPCOMING'>('ACTIVE');
 
   const { data: batchesData, isLoading, isError, refetch } = useQuery({
-    queryKey: ['batches'],
-    queryFn: () => apiFetch<{ batches: BatchItem[] }>('/batches'),
+    queryKey: ['batches', debouncedSearch, statusFilter],
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      if (debouncedSearch) qs.set('search', debouncedSearch);
+      if (statusFilter !== 'ALL') qs.set('status', statusFilter);
+      return apiFetch<{ batches: BatchItem[] }>(`/batches${qs.toString() ? `?${qs.toString()}` : ''}`);
+    },
   });
 
   const { data: coursesData } = useQuery({
@@ -256,13 +276,78 @@ export function BatchesPage() {
         </div>
       </div>
 
+      {/* Search & Status Filters */}
+      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <div className="relative flex-1 min-w-0 max-w-md">
+          <Search className="w-4 h-4 text-academy-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search batch, course, trainer, or ID..."
+            aria-label="Search batches"
+            className="w-full academy-input min-h-[44px] pl-10 pr-9 text-sm"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput('');
+                setDebouncedSearch('');
+              }}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-academy-muted hover:text-academy-text p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="w-full sm:w-44">
+          <Select
+            ariaLabel="Filter by batch status"
+            value={statusFilter}
+            onValueChange={(v) => {
+              setStatusFilter(v);
+              setPage(1);
+            }}
+            options={[
+              { value: 'ALL', label: 'All statuses' },
+              { value: 'ACTIVE', label: 'Active' },
+              { value: 'UPCOMING', label: 'Upcoming' },
+              { value: 'COMPLETED', label: 'Completed' },
+            ]}
+          />
+        </div>
+      </div>
+
       {sorted.length === 0 ? (
         <EmptyState
           icon={<Layers className="w-5 h-5" />}
-          title="No batches yet"
-          description="Create your first batch to assign a trainer, schedule IST timings, and track curriculum progress."
-          actionLabel={canManageBatches ? 'Create Batch' : undefined}
-          onAction={canManageBatches ? () => setModalOpen(true) : undefined}
+          title={debouncedSearch || statusFilter !== 'ALL' ? 'No matching results found' : 'No batches yet'}
+          description={
+            debouncedSearch || statusFilter !== 'ALL'
+              ? 'Try clearing your search or status filter.'
+              : 'Create your first batch to assign a trainer, schedule IST timings, and track curriculum progress.'
+          }
+          actionLabel={
+            debouncedSearch || statusFilter !== 'ALL'
+              ? 'Clear filters'
+              : canManageBatches
+                ? 'Create Batch'
+                : undefined
+          }
+          onAction={
+            debouncedSearch || statusFilter !== 'ALL'
+              ? () => {
+                  setSearchInput('');
+                  setDebouncedSearch('');
+                  setStatusFilter('ALL');
+                }
+              : canManageBatches
+                ? () => setModalOpen(true)
+                : undefined
+          }
         />
       ) : viewMode === 'timetable' ? (
         <WeeklyTimetable batches={sorted} />
@@ -282,10 +367,18 @@ export function BatchesPage() {
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="min-w-0">
                       <span className="block text-[11px] font-semibold uppercase tracking-wider text-academy-accent truncate">
-                        {b.courseTitle}
+                        <HighlightText
+                          text={b.courseTitle}
+                          query={debouncedSearch}
+                          terms={b.matchedTerms}
+                        />
                       </span>
                       <h3 className="text-base font-bold text-academy-text mt-0.5 truncate">
-                        {b.name}
+                        <HighlightText
+                          text={b.name}
+                          query={debouncedSearch}
+                          terms={b.matchedTerms}
+                        />
                       </h3>
                     </div>
                     <StatusPill label={pill.label} variant={pill.variant} />

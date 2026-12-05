@@ -11,6 +11,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Drawer } from '../components/Drawer';
 import { Modal } from '../components/Modal';
 import { Select } from '../components/Select';
+import { HighlightText } from '../components/HighlightText';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
 import { StatusPill, statusToPill } from '../components/StatusPill';
 import { UserAvatar } from '../components/UserAvatar';
@@ -29,6 +30,7 @@ interface EmployeeRow {
   currentBatch: { id: string; name: string } | null;
   joiningDate: string;
   isDemo: boolean;
+  matchedTerms?: string[];
 }
 
 interface EmployeeDetail {
@@ -86,8 +88,14 @@ export function EmployeesPage() {
 
   const isAdmin = user?.role === 'ADMIN';
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
   const [trackFilter, setTrackFilter] = useState('all');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
 
   const [selectedId, setSelectedId] = useState<string | null>(routeId || null);
   const [confirmTarget, setConfirmTarget] = useState<EmployeeDetail | null>(null);
@@ -114,10 +122,10 @@ export function EmployeesPage() {
   });
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['employees-directory', search, roleFilter, trackFilter],
+    queryKey: ['employees-directory', debouncedSearch, roleFilter, trackFilter],
     queryFn: () => {
       const qs = new URLSearchParams();
-      if (search) qs.set('search', search);
+      if (debouncedSearch) qs.set('search', debouncedSearch);
       if (roleFilter !== 'all') qs.set('role', roleFilter);
       if (trackFilter !== 'all') qs.set('trackId', trackFilter);
       return apiFetch<{ employees: EmployeeRow[] }>(`/employees?${qs.toString()}`);
@@ -279,7 +287,7 @@ export function EmployeesPage() {
       {employees.length === 0 ? (
         <EmptyState
           icon={<Users className="w-5 h-5" />}
-          title="No matching employees"
+          title={debouncedSearch ? 'No matching results found' : 'No matching employees'}
           description="Add staff or adjust your search/track filters."
           actionLabel={isAdmin ? 'Add Employee' : undefined}
           onAction={isAdmin ? () => navigate('/employees/new') : undefined}
@@ -299,8 +307,20 @@ export function EmployeesPage() {
                     <div className="flex items-center gap-2.5 min-w-0">
                       <UserAvatar name={e.name} photoUrl={e.photoUrl} size="sm" />
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-academy-text truncate">{e.displayName}</p>
-                        <p className="text-xs text-academy-muted truncate">{e.email}</p>
+                        <p className="text-sm font-semibold text-academy-text truncate">
+                          <HighlightText
+                            text={e.displayName}
+                            query={debouncedSearch}
+                            terms={e.matchedTerms}
+                          />
+                        </p>
+                        <p className="text-xs text-academy-muted truncate">
+                          <HighlightText
+                            text={e.email}
+                            query={debouncedSearch}
+                            terms={e.matchedTerms}
+                          />
+                        </p>
                       </div>
                     </div>
                     <StatusPill label={pill.label} variant={pill.variant} />
@@ -354,8 +374,20 @@ export function EmployeesPage() {
                         <div className="flex items-center gap-2.5">
                           <UserAvatar name={e.name} photoUrl={e.photoUrl} size="sm" />
                           <div>
-                            <p className="font-medium text-academy-text">{e.displayName}</p>
-                            <p className="text-xs text-academy-muted">{e.email}</p>
+                            <p className="font-medium text-academy-text">
+                              <HighlightText
+                                text={e.displayName}
+                                query={debouncedSearch}
+                                terms={e.matchedTerms}
+                              />
+                            </p>
+                            <p className="text-xs text-academy-muted">
+                              <HighlightText
+                                text={e.email}
+                                query={debouncedSearch}
+                                terms={e.matchedTerms}
+                              />
+                            </p>
                           </div>
                         </div>
                       </td>

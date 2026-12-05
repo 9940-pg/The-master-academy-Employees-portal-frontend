@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { HighlightText } from './HighlightText';
 
 interface PaletteAction {
   id: string;
@@ -76,10 +77,42 @@ export function CommandPalette() {
     queryKey: ['cmd-palette-search', debounced],
     queryFn: () =>
       apiFetch<{
-        trainers: Array<{ id: string; name: string; displayName?: string; role: string }>;
-        students?: Array<{ id: string; name: string; displayName: string; batchName: string }>;
-        batches: Array<{ id: string; name: string; courseShortName: string }>;
-        topics: Array<{ id: string; title: string; courseId: string; courseShortName: string }>;
+        trainers: Array<{
+          id: string;
+          name: string;
+          displayName?: string;
+          role: string;
+          matchedTerms?: string[];
+        }>;
+        students?: Array<{
+          id: string;
+          name: string;
+          displayName: string;
+          batchName: string;
+          matchedTerms?: string[];
+        }>;
+        batches: Array<{
+          id: string;
+          name: string;
+          courseShortName: string;
+          matchedTerms?: string[];
+        }>;
+        classes?: Array<{
+          id: string;
+          topicTitle: string;
+          batchName: string;
+          dateIst: string;
+          matchedTerms?: string[];
+        }>;
+        topics: Array<{
+          id: string;
+          title: string;
+          courseId: string;
+          courseShortName: string;
+          matchedTerms?: string[];
+        }>;
+        notices?: Array<{ id: string; title: string; createdAtIst: string; matchedTerms?: string[] }>;
+        materials?: Array<{ id: string; title: string; kind: string; matchedTerms?: string[] }>;
       }>(`/search?q=${encodeURIComponent(debounced)}`),
     enabled: open && debounced.length > 0,
   });
@@ -169,13 +202,17 @@ export function CommandPalette() {
     return list;
   }, [isAdmin, isEmployee, isStudent, isTrainer, navigate, theme, toggleTheme]);
 
-  const items = useMemo<PaletteAction[]>(() => {
+  interface PaletteActionWithTerms extends PaletteAction {
+    matchedTerms?: string[];
+  }
+
+  const items = useMemo<PaletteActionWithTerms[]>(() => {
     const q = query.trim().toLowerCase();
-    const filteredBase = q
+    const filteredBase: PaletteActionWithTerms[] = q
       ? baseActions.filter((a) => a.label.toLowerCase().includes(q) || a.group.toLowerCase().includes(q))
       : baseActions;
 
-    const results: PaletteAction[] = [...filteredBase];
+    const results: PaletteActionWithTerms[] = [...filteredBase];
     if (searchData && q) {
       for (const t of searchData.trainers || []) {
         results.push({
@@ -183,10 +220,11 @@ export function CommandPalette() {
           group: 'People',
           label: t.displayName || t.name,
           subtitle: t.role,
+          matchedTerms: t.matchedTerms,
           icon: <Users className="w-4 h-4" />,
           onSelect: () => {
             setOpen(false);
-            navigate(isAdmin || isEmployee ? `/employees/${t.id}` : `/trainers/${t.id}`);
+            navigate(isAdmin || isEmployee ? `/employees` : `/curriculum`);
           },
         });
       }
@@ -196,6 +234,7 @@ export function CommandPalette() {
           group: 'Students',
           label: st.displayName || st.name,
           subtitle: st.batchName,
+          matchedTerms: st.matchedTerms,
           icon: <UserCheck className="w-4 h-4" />,
           onSelect: () => {
             setOpen(false);
@@ -209,10 +248,25 @@ export function CommandPalette() {
           group: 'Batches',
           label: b.name,
           subtitle: b.courseShortName,
+          matchedTerms: b.matchedTerms,
           icon: <Layers className="w-4 h-4" />,
           onSelect: () => {
             setOpen(false);
             navigate(`/batches/${b.id}`);
+          },
+        });
+      }
+      for (const c of searchData.classes || []) {
+        results.push({
+          id: `cls-${c.id}`,
+          group: 'Classes',
+          label: c.topicTitle,
+          subtitle: `${c.batchName} · ${c.dateIst}`,
+          matchedTerms: c.matchedTerms,
+          icon: <CalendarDays className="w-4 h-4" />,
+          onSelect: () => {
+            setOpen(false);
+            navigate(isStudent ? '/my-classes' : '/schedule');
           },
         });
       }
@@ -222,6 +276,7 @@ export function CommandPalette() {
           group: 'Curriculum',
           label: tp.title,
           subtitle: tp.courseShortName,
+          matchedTerms: tp.matchedTerms,
           icon: <BookOpen className="w-4 h-4" />,
           onSelect: () => {
             setOpen(false);
@@ -229,9 +284,37 @@ export function CommandPalette() {
           },
         });
       }
+      for (const n of searchData.notices || []) {
+        results.push({
+          id: `nt-${n.id}`,
+          group: 'Notices',
+          label: n.title,
+          subtitle: n.createdAtIst,
+          matchedTerms: n.matchedTerms,
+          icon: <Bell className="w-4 h-4" />,
+          onSelect: () => {
+            setOpen(false);
+            navigate('/notices');
+          },
+        });
+      }
+      for (const m of searchData.materials || []) {
+        results.push({
+          id: `mat-${m.id}`,
+          group: 'Materials',
+          label: m.title,
+          subtitle: m.kind,
+          matchedTerms: m.matchedTerms,
+          icon: <FileText className="w-4 h-4" />,
+          onSelect: () => {
+            setOpen(false);
+            navigate('/materials');
+          },
+        });
+      }
     }
-    return results.slice(0, 16);
-  }, [baseActions, query, searchData, navigate, isAdmin, isEmployee]);
+    return results.slice(0, 18);
+  }, [baseActions, query, searchData, navigate, isAdmin, isEmployee, isStudent]);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={setOpen}>
@@ -282,7 +365,9 @@ export function CommandPalette() {
 
             <div className="flex-1 min-h-0 max-h-[360px] overflow-y-auto p-2 space-y-1">
               {items.length === 0 ? (
-                <p className="text-xs text-academy-muted text-center py-8">No matching commands found.</p>
+                <p className="text-xs text-academy-muted text-center py-8">
+                  No matching results found.
+                </p>
               ) : (
                 items.map((item, idx) => (
                   <button
@@ -299,8 +384,22 @@ export function CommandPalette() {
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="text-academy-accent shrink-0">{item.icon}</span>
                       <div className="min-w-0">
-                        <p className="font-semibold truncate">{item.label}</p>
-                        {item.subtitle && <p className="text-[11px] text-academy-muted truncate">{item.subtitle}</p>}
+                        <p className="font-semibold truncate">
+                          <HighlightText
+                            text={item.label}
+                            query={debounced}
+                            terms={item.matchedTerms}
+                          />
+                        </p>
+                        {item.subtitle && (
+                          <p className="text-[11px] text-academy-muted truncate">
+                            <HighlightText
+                              text={item.subtitle}
+                              query={debounced}
+                              terms={item.matchedTerms}
+                            />
+                          </p>
+                        )}
                       </div>
                     </div>
                     <span className="text-[10px] uppercase tracking-wider text-academy-muted shrink-0">

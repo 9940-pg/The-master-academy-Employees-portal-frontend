@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { Button } from '../components/Button';
+import { HighlightText } from '../components/HighlightText';
 import { StatusPill } from '../components/StatusPill';
 import { UserAvatar } from '../components/UserAvatar';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
@@ -43,15 +44,21 @@ export function ActivityLogPage() {
   const [userId, setUserId] = useState('all');
   const [action, setAction] = useState('all');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
 
   const params = new URLSearchParams({ page: String(page), limit: '20' });
   if (userId !== 'all') params.set('userId', userId);
   if (action !== 'all') params.set('action', action);
-  if (search.trim()) params.set('search', search.trim());
+  if (debouncedSearch) params.set('search', debouncedSearch);
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['audit-logs', userId, action, search, page],
+    queryKey: ['audit-logs', userId, action, debouncedSearch, page],
     queryFn: () => apiFetch<AuditResponse>(`/audit-logs?${params.toString()}`),
   });
 
@@ -126,13 +133,14 @@ export function ActivityLogPage() {
       {logs.length === 0 ? (
         <EmptyState
           icon={<Activity className="w-5 h-5" />}
-          title="No matching activity"
+          title={debouncedSearch ? 'No matching results found' : 'No matching activity'}
           description="Try resetting your filters to inspect the full staff audit history."
           actionLabel="Reset filters"
           onAction={() => {
             setUserId('all');
             setAction('all');
             setSearch('');
+            setDebouncedSearch('');
           }}
         />
       ) : (
@@ -155,7 +163,9 @@ export function ActivityLogPage() {
                         <div className="flex items-center gap-2.5">
                           <UserAvatar name={l.user.name} photoUrl={l.user.photoUrl} size="xs" />
                           <div>
-                            <p className="text-xs font-semibold text-academy-text">{l.user.name}</p>
+                            <p className="text-xs font-semibold text-academy-text">
+                              <HighlightText text={l.user.name} query={debouncedSearch} />
+                            </p>
                             <p className="text-[11px] text-academy-muted">{l.user.role}</p>
                           </div>
                         </div>
@@ -167,7 +177,7 @@ export function ActivityLogPage() {
                       <StatusPill label={l.action} variant={actionPillVariant(l.action)} />
                     </td>
                     <td className="py-3.5 pr-4 text-xs text-academy-text/90">
-                      {l.entity}
+                      <HighlightText text={l.entity} query={debouncedSearch} />
                       {l.entityId ? (
                         <span className="text-academy-muted ml-1.5">#{l.entityId.slice(-6)}</span>
                       ) : null}

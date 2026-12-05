@@ -34,3 +34,52 @@ export function formatRelativeTime(date: string | Date): string {
 export function getTodayIstDateInput(): string {
   return formatInTimeZone(new Date(), IST_TZ, 'yyyy-MM-dd');
 }
+
+export interface FormattedDateTimeParts {
+  dateLabel: string;
+  timeLabel: string;
+  combinedLabel: string;
+  isoString: string;
+}
+
+/**
+ * Formats an ISO/UTC date cleanly for display across Trainer & Student portals,
+ * matching "Date: 05 December 2026" and "Time: 12:45 PM" (or 24h per user setting)
+ * in the user's configured browser timezone (falling back to IST if unavailable).
+ */
+export function formatReadableDateTime(
+  dateInput: string | Date | null | undefined,
+  timeFormat: '12h' | '24h' = '12h',
+): FormattedDateTimeParts | null {
+  if (!dateInput) return null;
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(d.getTime())) return null;
+
+  let timeZone: string | undefined;
+  try {
+    timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || IST_TZ;
+  } catch {
+    timeZone = IST_TZ;
+  }
+
+  const dateLabel = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone,
+  }).format(d);
+
+  const timeLabel = new Intl.DateTimeFormat('en-US', {
+    hour: timeFormat === '24h' ? '2-digit' : 'numeric',
+    minute: '2-digit',
+    hour12: timeFormat !== '24h',
+    timeZone,
+  }).format(d);
+
+  return {
+    dateLabel,
+    timeLabel,
+    combinedLabel: `${dateLabel} · ${timeLabel}`,
+    isoString: d.toISOString(),
+  };
+}

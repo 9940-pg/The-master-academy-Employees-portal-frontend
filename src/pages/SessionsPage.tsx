@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowUpDown, CalendarCheck, Image as ImageIcon, MoreVertical, Pencil } from 'lucide-react';
+import {
+  ArrowUpDown,
+  CalendarCheck,
+  Image as ImageIcon,
+  MoreVertical,
+  Pencil,
+  Search,
+  X,
+} from 'lucide-react';
 import { apiFetch, ApiError, getApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -9,6 +17,7 @@ import { StatusPill, statusToPill } from '../components/StatusPill';
 import { Button } from '../components/Button';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
 import { Select } from '../components/Select';
+import { HighlightText } from '../components/HighlightText';
 import { DateTimeInput } from '../components/DateTimeInput';
 import { Modal } from '../components/Modal';
 
@@ -31,6 +40,7 @@ interface SessionRow {
   canEdit?: boolean;
   verifiedBy?: string | null;
   screenshots: Array<{ id: string; url: string; originalName?: string | null }>;
+  matchedTerms?: string[];
 }
 
 export function SessionsPage() {
@@ -44,11 +54,21 @@ export function SessionsPage() {
   const [trainerId, setTrainerId] = useState('all');
   const [batchId, setBatchId] = useState('all');
   const [month, setMonth] = useState('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(searchParams.get('highlight'));
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'date' | 'studentsPresent' | 'status'>('date');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+      setPage(1);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [searchInput]);
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
   const pageSize = 8;
 
@@ -63,9 +83,10 @@ export function SessionsPage() {
   if (trainerId !== 'all') queryParams.set('trainerId', trainerId);
   if (batchId !== 'all') queryParams.set('batchId', batchId);
   if (month !== 'all') queryParams.set('month', month);
+  if (debouncedSearch) queryParams.set('search', debouncedSearch);
 
   const { data: sessionsData, isLoading, isError, refetch } = useQuery({
-    queryKey: ['sessions', trainerId, batchId, month],
+    queryKey: ['sessions', trainerId, batchId, month, debouncedSearch],
     queryFn: () =>
       apiFetch<{ sessions: SessionRow[] }>(`/sessions?${queryParams.toString()}`),
   });
@@ -224,6 +245,31 @@ export function SessionsPage() {
 
       {/* Filter Controls Row */}
       <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
+          <Search className="w-4 h-4 text-academy-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search topic, batch, trainer, or notes..."
+            aria-label="Search sessions"
+            className="w-full academy-input min-h-[44px] pl-10 pr-9 text-sm"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput('');
+                setDebouncedSearch('');
+              }}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-academy-muted hover:text-academy-text p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
         {canFilterAll && (
           <div className="w-56">
             <Select
@@ -283,10 +329,12 @@ export function SessionsPage() {
       {sessions.length === 0 ? (
         <EmptyState
           icon={<CalendarCheck className="w-5 h-5" />}
-          title="No sessions match these filters"
-          description="Try clearing the trainer, batch, or month filters to view all logged sessions."
+          title={debouncedSearch ? 'No matching results found' : 'No sessions match these filters'}
+          description="Try clearing your search, trainer, batch, or month filters to view logged sessions."
           actionLabel="Reset filters"
           onAction={() => {
+            setSearchInput('');
+            setDebouncedSearch('');
             setTrainerId('all');
             setBatchId('all');
             setMonth('all');
@@ -351,10 +399,18 @@ export function SessionsPage() {
                         }`}
                       >
                         <td className="py-4 pr-4 font-medium text-academy-text whitespace-nowrap">
-                          {s.trainerName}
+                          <HighlightText
+                            text={s.trainerName}
+                            query={debouncedSearch}
+                            terms={s.matchedTerms}
+                          />
                         </td>
                         <td className="py-4 pr-4 text-academy-text/90 whitespace-nowrap">
-                          {s.courseShortName}
+                          <HighlightText
+                            text={s.courseShortName}
+                            query={debouncedSearch}
+                            terms={s.matchedTerms}
+                          />
                         </td>
                         <td className="py-4 pr-4 text-academy-muted whitespace-nowrap">
                           {s.shortDateIst}

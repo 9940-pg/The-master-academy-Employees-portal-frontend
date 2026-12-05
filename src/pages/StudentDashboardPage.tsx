@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { apiFetch, getApiUrl } from '../lib/api';
 import { getClassWindowStatus } from '../lib/classWindow';
+import { useAuth } from '../context/AuthContext';
+import { formatReadableDateTime } from '../lib/time';
 import { Card, CardHeader } from '../components/Card';
 import { JoinClassButton } from '../components/JoinClassButton';
 import { StatusPill, statusToPill } from '../components/StatusPill';
@@ -64,7 +66,12 @@ interface StudentDashboardResponse {
     priority: string;
     pinned: boolean;
     authorLabel: string;
+    createdAt: string;
     createdAtIst: string;
+    editedAt: string | null;
+    editedAtIst: string | null;
+    isEdited?: boolean;
+    isNew?: boolean;
   }>;
   recentMaterials: Array<{
     id: string;
@@ -78,6 +85,8 @@ interface StudentDashboardResponse {
 }
 
 export function StudentDashboardPage() {
+  const { user } = useAuth();
+  const timeFormat = user?.settings?.timeFormat || '12h';
   const [nowMs, setNowMs] = useState(() => Date.now());
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['student-dashboard'],
@@ -98,11 +107,11 @@ export function StudentDashboardPage() {
   const nc = data.nextClass;
   const winStatus = nc
     ? getClassWindowStatus({
-        classLink: nc.classLink || 'https://placeholder.local',
-        startsAtUtc: nc.startsAtUtc,
-        endsAtUtc: nc.endsAtUtc,
-        now: nowMs,
-      })
+      classLink: nc.classLink || 'https://placeholder.local',
+      startsAtUtc: nc.startsAtUtc,
+      endsAtUtc: nc.endsAtUtc,
+      now: nowMs,
+    })
     : null;
   const pill = nc
     ? statusToPill(nc.status === 'CANCELLED' ? 'CANCELLED' : winStatus?.state || nc.status)
@@ -151,9 +160,8 @@ export function StudentDashboardPage() {
             </div>
 
             <h2
-              className={`text-xl sm:text-2xl font-bold text-academy-text ${
-                nc.status === 'CANCELLED' ? 'line-through opacity-70' : ''
-              }`}
+              className={`text-xl sm:text-2xl font-bold text-academy-text ${nc.status === 'CANCELLED' ? 'line-through opacity-70' : ''
+                }`}
             >
               {nc.courseTitle} — {nc.batchName}
             </h2>
@@ -209,26 +217,47 @@ export function StudentDashboardPage() {
             <p className="text-xs text-academy-muted py-4">No notices posted yet.</p>
           ) : (
             <div className="space-y-3">
-              {data.notices.map((n) => (
-                <div
-                  key={n.id}
-                  className="rounded-xl bg-academy-bg/80 border border-academy-border p-4 space-y-1.5"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      {n.pinned && <Pin className="w-3.5 h-3.5 text-academy-accent" />}
-                      <span className="text-sm font-bold text-academy-text">{n.title}</span>
+              {data.notices.map((n) => {
+                const published = formatReadableDateTime(n.createdAt, timeFormat);
+                const edited = n.editedAt ? formatReadableDateTime(n.editedAt, timeFormat) : null;
+                return (
+                  <div
+                    key={n.id}
+                    className="rounded-xl bg-academy-bg/80 border border-academy-border p-4 space-y-1.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {n.pinned && <Pin className="w-3.5 h-3.5 text-academy-accent" />}
+                        <span className="text-sm font-bold text-academy-text">{n.title}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {n.isNew && <StatusPill label="New" variant="green" />}
+                        {n.priority === 'IMPORTANT' && (
+                          <StatusPill label="Important" variant="red" />
+                        )}
+                      </div>
                     </div>
-                    {n.priority === 'IMPORTANT' && (
-                      <StatusPill label="Important" variant="red" />
-                    )}
+                    <p className="text-xs text-academy-muted leading-relaxed">{n.message}</p>
+                    <div className="text-[11px] text-academy-muted/85 space-y-0.5 pt-1">
+                      <p>
+                        <span className="font-medium text-academy-text/80">{n.authorLabel}</span>
+                        {published ? (
+                          <span>
+                            {' · '}Date: {published.dateLabel} · Time: {published.timeLabel}
+                          </span>
+                        ) : (
+                          <span> · {n.createdAtIst}</span>
+                        )}
+                      </p>
+                      {edited && (
+                        <p className="text-amber-300/90">
+                          Last Updated: Date: {edited.dateLabel} · Time: {edited.timeLabel}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-xs text-academy-muted leading-relaxed">{n.message}</p>
-                  <p className="text-[11px] text-academy-muted/80">
-                    {n.authorLabel} · {n.createdAtIst}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </Card>
@@ -283,11 +312,10 @@ export function StudentDashboardPage() {
                         <div
                           key={day.dateKey}
                           title={`${day.label}: ${day.attended ? 'Session held' : 'No session'}`}
-                          className={`h-6 rounded-md border flex items-center justify-center text-[10px] font-medium ${
-                            day.attended
-                              ? 'bg-emerald-500/25 border-emerald-500/50 text-emerald-300'
-                              : 'bg-academy-bg/70 border-academy-border/50 text-academy-muted/70'
-                          }`}
+                          className={`h-6 rounded-md border flex items-center justify-center text-[10px] font-medium ${day.attended
+                            ? 'bg-emerald-500/25 border-emerald-500/50 text-emerald-300'
+                            : 'bg-academy-bg/70 border-academy-border/50 text-academy-muted/70'
+                            }`}
                         >
                           {day.label.split(' ')[0]}
                         </div>
@@ -297,19 +325,17 @@ export function StudentDashboardPage() {
                 )}
 
                 <div
-                  className={`rounded-xl border p-3 flex items-center justify-between gap-3 text-xs ${
-                    data.attendanceSummary.certificateReady
-                      ? 'border-emerald-500/40 bg-emerald-500/[0.08]'
-                      : 'border-academy-border bg-academy-bg/70'
-                  }`}
+                  className={`rounded-xl border p-3 flex items-center justify-between gap-3 text-xs ${data.attendanceSummary.certificateReady
+                    ? 'border-emerald-500/40 bg-emerald-500/[0.08]'
+                    : 'border-academy-border bg-academy-bg/70'
+                    }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Award
-                      className={`w-4 h-4 shrink-0 ${
-                        data.attendanceSummary.certificateReady
-                          ? 'text-emerald-300'
-                          : 'text-academy-accent'
-                      }`}
+                      className={`w-4 h-4 shrink-0 ${data.attendanceSummary.certificateReady
+                        ? 'text-emerald-300'
+                        : 'text-academy-accent'
+                        }`}
                     />
                     <div className="min-w-0">
                       <p className="font-semibold text-academy-text truncate">

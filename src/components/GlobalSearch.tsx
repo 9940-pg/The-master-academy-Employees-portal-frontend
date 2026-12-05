@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
+  Bell,
   BookOpen,
   CalendarDays,
   Clock,
+  FileText,
   Layers,
   Search,
   Users,
@@ -13,30 +15,49 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { HighlightText } from './HighlightText';
 import { UserAvatar } from './UserAvatar';
+
+type SearchCategory = 'all' | 'people' | 'batches' | 'classes' | 'notices';
 
 interface SearchResults {
   trainers: Array<{
     id: string;
     name: string;
     displayName?: string;
-    email: string;
+    email: string | null;
     role: string;
     status: string;
     photoUrl: string | null;
+    matchedTerms?: string[];
   }>;
   students?: Array<{
     id: string;
     name: string;
+    email?: string;
     displayName: string;
     batchName: string;
     trackName: string;
+    matchedTerms?: string[];
   }>;
   batches: Array<{
     id: string;
     name: string;
+    courseTitle?: string;
     courseShortName: string;
     trainerName: string;
+    matchedTerms?: string[];
+  }>;
+  classes?: Array<{
+    id: string;
+    batchId: string;
+    batchName: string;
+    courseShortName: string;
+    topicTitle: string;
+    dateIst: string;
+    timeRangeIst: string;
+    status: string;
+    matchedTerms?: string[];
   }>;
   sessions: Array<{
     id: string;
@@ -46,6 +67,7 @@ interface SearchResults {
     topicTitle: string;
     studentsPresent: number;
     dateIst: string;
+    matchedTerms?: string[];
   }>;
   topics: Array<{
     id: string;
@@ -54,6 +76,21 @@ interface SearchResults {
     moduleTitle: string;
     courseId: string;
     courseShortName: string;
+    matchedTerms?: string[];
+  }>;
+  notices?: Array<{
+    id: string;
+    title: string;
+    priority: string;
+    createdAtIst: string;
+    matchedTerms?: string[];
+  }>;
+  materials?: Array<{
+    id: string;
+    title: string;
+    kind: string;
+    createdAtIst: string;
+    matchedTerms?: string[];
   }>;
 }
 
@@ -73,6 +110,7 @@ export function GlobalSearch() {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [category, setCategory] = useState<SearchCategory>('all');
   const [activeIndex, setActiveIndex] = useState(-1);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
 
@@ -80,6 +118,7 @@ export function GlobalSearch() {
   const isAdmin = user?.role === 'ADMIN';
   const isEmployee = user?.role === 'EMPLOYEE';
   const isMainTrainer = user?.role === 'MAIN_TRAINER';
+  const isStudent = user?.role === 'STUDENT';
 
   useEffect(() => {
     try {
@@ -147,9 +186,11 @@ export function GlobalSearch() {
   }, []);
 
   const { data, isFetching } = useQuery({
-    queryKey: ['global-search', debouncedQuery],
+    queryKey: ['global-search', debouncedQuery, category],
     queryFn: () =>
-      apiFetch<SearchResults>(`/search?q=${encodeURIComponent(debouncedQuery)}`),
+      apiFetch<SearchResults>(
+        `/search?q=${encodeURIComponent(debouncedQuery)}&type=${encodeURIComponent(category)}`,
+      ),
     enabled: debouncedQuery.length >= 1,
   });
 
@@ -164,11 +205,11 @@ export function GlobalSearch() {
     }
     if (!data) return [];
     const items: FlatActionItem[] = [];
-    for (const t of data.trainers) {
+    for (const t of data.trainers || []) {
       items.push({
         key: `trainer:${t.id}`,
         label: t.displayName || t.name,
-        to: isAdmin ? `/trainers?highlight=${t.id}` : '/curriculum',
+        to: isAdmin ? `/employees` : isEmployee ? `/trainers?highlight=${t.id}` : '/curriculum',
         saveTerm: debouncedQuery,
       });
     }
@@ -180,7 +221,7 @@ export function GlobalSearch() {
         saveTerm: debouncedQuery,
       });
     }
-    for (const b of data.batches) {
+    for (const b of data.batches || []) {
       items.push({
         key: `batch:${b.id}`,
         label: b.name,
@@ -188,7 +229,15 @@ export function GlobalSearch() {
         saveTerm: debouncedQuery,
       });
     }
-    for (const s of data.sessions) {
+    for (const c of data.classes || []) {
+      items.push({
+        key: `class:${c.id}`,
+        label: `${c.topicTitle} · ${c.batchName}`,
+        to: isStudent ? '/my-classes' : '/schedule',
+        saveTerm: debouncedQuery,
+      });
+    }
+    for (const s of data.sessions || []) {
       items.push({
         key: `session:${s.id}`,
         label: `${s.trainerName} · ${s.batchName}`,
@@ -196,7 +245,7 @@ export function GlobalSearch() {
         saveTerm: debouncedQuery,
       });
     }
-    for (const tp of data.topics) {
+    for (const tp of data.topics || []) {
       items.push({
         key: `topic:${tp.id}`,
         label: tp.title,
@@ -204,8 +253,24 @@ export function GlobalSearch() {
         saveTerm: debouncedQuery,
       });
     }
+    for (const n of data.notices || []) {
+      items.push({
+        key: `notice:${n.id}`,
+        label: n.title,
+        to: '/notices',
+        saveTerm: debouncedQuery,
+      });
+    }
+    for (const m of data.materials || []) {
+      items.push({
+        key: `material:${m.id}`,
+        label: m.title,
+        to: '/materials',
+        saveTerm: debouncedQuery,
+      });
+    }
     return items;
-  }, [data, debouncedQuery, recentSearches, isAdmin, isMainTrainer]);
+  }, [data, debouncedQuery, recentSearches, isAdmin, isEmployee, isMainTrainer, isStudent]);
 
   useEffect(() => {
     setActiveIndex(-1);
@@ -240,11 +305,14 @@ export function GlobalSearch() {
 
   const hasAnyResults =
     data &&
-    (data.trainers.length > 0 ||
+    ((data.trainers?.length || 0) > 0 ||
       (data.students?.length || 0) > 0 ||
-      data.batches.length > 0 ||
-      data.sessions.length > 0 ||
-      data.topics.length > 0);
+      (data.batches?.length || 0) > 0 ||
+      (data.classes?.length || 0) > 0 ||
+      (data.sessions?.length || 0) > 0 ||
+      (data.topics?.length || 0) > 0 ||
+      (data.notices?.length || 0) > 0 ||
+      (data.materials?.length || 0) > 0);
 
   return (
     <div className="relative sm:flex-1 sm:max-w-[380px]" ref={containerRef}>
@@ -334,6 +402,33 @@ export function GlobalSearch() {
               <X className="w-4 h-4" />
             </button>
           </div>
+          {debouncedQuery && (
+            <div className="flex flex-wrap gap-1.5 pb-1 border-b border-academy-border/50">
+              {(
+                [
+                  { id: 'all', label: 'All' },
+                  { id: 'people', label: isStudent ? 'Faculty' : 'People' },
+                  { id: 'batches', label: 'Batches' },
+                  { id: 'classes', label: 'Classes' },
+                  { id: 'notices', label: 'Notices' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setCategory(tab.id)}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    category === tab.id
+                      ? 'bg-academy-primary text-white'
+                      : 'bg-academy-bg/80 border border-academy-border text-academy-muted hover:text-academy-text'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {!debouncedQuery ? (
             <div>
               <div className="flex items-center justify-between px-2 mb-1.5">
@@ -385,8 +480,9 @@ export function GlobalSearch() {
               <div className="h-8 w-full rounded-xl bg-academy-border/30" />
             </div>
           ) : !hasAnyResults ? (
-            <p className="text-xs text-academy-muted px-3 py-4 text-center">
-              No results for &ldquo;{debouncedQuery}&rdquo;
+            <p className="text-xs text-academy-muted px-3 py-5 text-center">
+              No matching results found for &ldquo;{debouncedQuery}&rdquo;. Try another keyword or
+              switch category.
             </p>
           ) : (
             <div className="space-y-3">
@@ -395,7 +491,7 @@ export function GlobalSearch() {
                   <div className="flex items-center justify-between px-2 mb-1">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-academy-muted uppercase tracking-wider">
                       <Users className="w-3 h-3" />
-                      Trainers / Employees
+                      {isStudent ? 'Batch Faculty' : 'Trainers / Employees'}
                     </span>
                     {(isAdmin || isEmployee) && (
                       <button
@@ -432,8 +528,22 @@ export function GlobalSearch() {
                         <div className="flex items-center gap-2.5 min-w-0">
                           <UserAvatar name={t.name} photoUrl={t.photoUrl} size="xs" />
                           <div className="min-w-0">
-                            <p className="font-semibold text-academy-text truncate">{t.displayName || t.name}</p>
-                            <p className="text-[11px] text-academy-muted truncate">{t.email}</p>
+                            <p className="font-semibold text-academy-text truncate">
+                              <HighlightText
+                                text={t.displayName || t.name}
+                                query={debouncedQuery}
+                                terms={t.matchedTerms}
+                              />
+                            </p>
+                            {t.email && (
+                              <p className="text-[11px] text-academy-muted truncate">
+                                <HighlightText
+                                  text={t.email}
+                                  query={debouncedQuery}
+                                  terms={t.matchedTerms}
+                                />
+                              </p>
+                            )}
                           </div>
                         </div>
                         <span className="text-[11px] text-academy-muted shrink-0 ml-2">{t.role}</span>
@@ -481,9 +591,19 @@ export function GlobalSearch() {
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold text-academy-text truncate">{st.displayName || st.name}</p>
+                          <p className="font-semibold text-academy-text truncate">
+                            <HighlightText
+                              text={st.displayName || st.name}
+                              query={debouncedQuery}
+                              terms={st.matchedTerms}
+                            />
+                          </p>
                           <p className="text-[11px] text-academy-muted truncate">
-                            {st.batchName} · {st.trackName}
+                            <HighlightText
+                              text={`${st.batchName} · ${st.trackName}${st.email ? ` · ${st.email}` : ''}`}
+                              query={debouncedQuery}
+                              terms={st.matchedTerms}
+                            />
                           </p>
                         </div>
                       </button>
@@ -503,7 +623,7 @@ export function GlobalSearch() {
                       type="button"
                       onClick={() => {
                         setOpen(false);
-                        navigate(isAdmin ? '/batches' : '/my-classes');
+                        navigate(isStudent ? '/my-classes' : '/batches');
                       }}
                       className="inline-flex items-center gap-1 text-[11px] text-academy-accent hover:underline"
                     >
@@ -529,10 +649,91 @@ export function GlobalSearch() {
                           activeIndex === idx ? 'bg-academy-primary/20' : 'hover:bg-white/[0.04]'
                         }`}
                       >
-                        <span className="font-semibold text-academy-text truncate">{b.name}</span>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-academy-text truncate">
+                            <HighlightText
+                              text={b.name}
+                              query={debouncedQuery}
+                              terms={b.matchedTerms}
+                            />
+                          </p>
+                          {b.courseTitle && (
+                            <p className="text-[11px] text-academy-muted truncate">
+                              <HighlightText
+                                text={b.courseTitle}
+                                query={debouncedQuery}
+                                terms={b.matchedTerms}
+                              />
+                            </p>
+                          )}
+                        </div>
                         <span className="text-[11px] text-academy-muted shrink-0 ml-2">
-                          {b.trainerName}
+                          <HighlightText
+                            text={b.trainerName}
+                            query={debouncedQuery}
+                            terms={b.matchedTerms}
+                          />
                         </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(data!.classes?.length || 0) > 0 && (
+                <div>
+                  <div className="flex items-center justify-between px-2 mb-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-academy-muted uppercase tracking-wider">
+                      <CalendarDays className="w-3 h-3" />
+                      Scheduled Classes
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        navigate(isStudent ? '/my-classes' : '/schedule');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-academy-accent hover:underline"
+                    >
+                      View all
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                  {data!.classes!.map((c) => {
+                    const idx = flatItems.findIndex((fi) => fi.key === `class:${c.id}`);
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() =>
+                          navigateItem({
+                            key: `class:${c.id}`,
+                            label: c.topicTitle,
+                            to: isStudent ? '/my-classes' : '/schedule',
+                            saveTerm: debouncedQuery,
+                          })
+                        }
+                        className={`w-full rounded-xl px-2.5 py-2 text-xs text-left transition-colors ${
+                          activeIndex === idx ? 'bg-academy-primary/20' : 'hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-academy-text truncate">
+                            <HighlightText
+                              text={c.topicTitle}
+                              query={debouncedQuery}
+                              terms={c.matchedTerms}
+                            />
+                          </span>
+                          <span className="text-[11px] text-academy-muted shrink-0">{c.dateIst}</span>
+                        </div>
+                        <p className="text-[11px] text-academy-muted truncate mt-0.5">
+                          <HighlightText
+                            text={`${c.batchName} · ${c.timeRangeIst} · ${c.status}`}
+                            query={debouncedQuery}
+                            terms={c.matchedTerms}
+                          />
+                        </p>
                       </button>
                     );
                   })}
@@ -578,12 +779,21 @@ export function GlobalSearch() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-academy-text truncate">
-                            {s.trainerName} · {s.batchName}
+                            <HighlightText
+                              text={`${s.trainerName} · ${s.batchName}`}
+                              query={debouncedQuery}
+                              terms={s.matchedTerms}
+                            />
                           </span>
                           <span className="text-[11px] text-academy-muted shrink-0">{s.dateIst}</span>
                         </div>
                         <p className="text-[11px] text-academy-muted truncate mt-0.5">
-                          {s.topicTitle} · {s.studentsPresent} present
+                          <HighlightText
+                            text={s.topicTitle}
+                            query={debouncedQuery}
+                            terms={s.matchedTerms}
+                          />{' '}
+                          · {s.studentsPresent} present
                         </p>
                       </button>
                     );
@@ -629,13 +839,129 @@ export function GlobalSearch() {
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold text-academy-text truncate">{tp.title}</p>
+                          <p className="font-semibold text-academy-text truncate">
+                            <HighlightText
+                              text={tp.title}
+                              query={debouncedQuery}
+                              terms={tp.matchedTerms}
+                            />
+                          </p>
                           <p className="text-[11px] text-academy-muted truncate">
-                            {tp.courseShortName} · {tp.moduleTitle}
+                            <HighlightText
+                              text={`${tp.courseShortName} · ${tp.moduleTitle}`}
+                              query={debouncedQuery}
+                              terms={tp.matchedTerms}
+                            />
                           </p>
                         </div>
                         <span className="text-[11px] text-academy-muted shrink-0 ml-2">
                           {tp.durationMinutes} min
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(data!.notices?.length || 0) > 0 && (
+                <div>
+                  <div className="flex items-center justify-between px-2 mb-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-academy-muted uppercase tracking-wider">
+                      <Bell className="w-3 h-3" />
+                      Notices
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        navigate('/notices');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-academy-accent hover:underline"
+                    >
+                      View all
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                  {data!.notices!.map((n) => {
+                    const idx = flatItems.findIndex((fi) => fi.key === `notice:${n.id}`);
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        onClick={() =>
+                          navigateItem({
+                            key: `notice:${n.id}`,
+                            label: n.title,
+                            to: '/notices',
+                            saveTerm: debouncedQuery,
+                          })
+                        }
+                        className={`w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs text-left transition-colors ${
+                          activeIndex === idx ? 'bg-academy-primary/20' : 'hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <span className="font-semibold text-academy-text truncate">
+                          <HighlightText
+                            text={n.title}
+                            query={debouncedQuery}
+                            terms={n.matchedTerms}
+                          />
+                        </span>
+                        <span className="text-[11px] text-academy-muted shrink-0 ml-2">
+                          {n.createdAtIst}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {(data!.materials?.length || 0) > 0 && (
+                <div>
+                  <div className="flex items-center justify-between px-2 mb-1">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-academy-muted uppercase tracking-wider">
+                      <FileText className="w-3 h-3" />
+                      Study Material
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        navigate('/materials');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] text-academy-accent hover:underline"
+                    >
+                      View all
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                  {data!.materials!.map((m) => {
+                    const idx = flatItems.findIndex((fi) => fi.key === `material:${m.id}`);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() =>
+                          navigateItem({
+                            key: `material:${m.id}`,
+                            label: m.title,
+                            to: '/materials',
+                            saveTerm: debouncedQuery,
+                          })
+                        }
+                        className={`w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs text-left transition-colors ${
+                          activeIndex === idx ? 'bg-academy-primary/20' : 'hover:bg-white/[0.04]'
+                        }`}
+                      >
+                        <span className="font-semibold text-academy-text truncate">
+                          <HighlightText
+                            text={m.title}
+                            query={debouncedQuery}
+                            terms={m.matchedTerms}
+                          />
+                        </span>
+                        <span className="text-[11px] text-academy-muted shrink-0 ml-2">
+                          {m.kind} · {m.createdAtIst}
                         </span>
                       </button>
                     );

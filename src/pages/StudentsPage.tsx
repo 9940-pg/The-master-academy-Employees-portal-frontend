@@ -24,6 +24,7 @@ import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Select } from '../components/Select';
+import { HighlightText } from '../components/HighlightText';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
 import { StatusPill, statusToPill } from '../components/StatusPill';
 import { UserAvatar } from '../components/UserAvatar';
@@ -43,6 +44,7 @@ interface StudentRow {
   trackName: string;
   batchId: string | null;
   batchName: string;
+  matchedTerms?: string[];
   photoUrl: string | null;
   isDemo: boolean;
 }
@@ -123,7 +125,13 @@ export function StudentsPage() {
 
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [trackId, setTrackId] = useState('all');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(t);
+  }, [search]);
   const [batchId, setBatchId] = useState('all');
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(1);
@@ -202,12 +210,12 @@ export function StudentsPage() {
   });
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['students', search, trackId, batchId, status, page],
+    queryKey: ['students', debouncedSearch, trackId, batchId, status, page],
     queryFn: () => {
       const qs = new URLSearchParams({
         page: String(page),
         limit: '12',
-        ...(search ? { search } : {}),
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
         ...(trackId !== 'all' ? { trackId } : {}),
         ...(batchId !== 'all' ? { batchId } : {}),
         ...(status !== 'all' ? { status } : {}),
@@ -869,10 +877,25 @@ export function StudentsPage() {
       {students.length === 0 ? (
         <EmptyState
           icon={<Users className="w-5 h-5" />}
-          title="No students yet — Add student"
-          description="Add individual students or bulk import via CSV to assign them to tracks and batches."
-          actionLabel={canManage ? 'Add student' : undefined}
-          onAction={canManage ? openAdd : undefined}
+          title={debouncedSearch ? 'No matching results found' : 'No students yet — Add student'}
+          description={
+            debouncedSearch
+              ? 'Try another name, email prefix, ID, college, or batch keyword.'
+              : 'Add individual students or bulk import via CSV to assign them to tracks and batches.'
+          }
+          actionLabel={
+            debouncedSearch ? 'Clear search' : canManage ? 'Add student' : undefined
+          }
+          onAction={
+            debouncedSearch
+              ? () => {
+                  setSearch('');
+                  setDebouncedSearch('');
+                }
+              : canManage
+                ? openAdd
+                : undefined
+          }
         />
       ) : viewMode === 'grid' ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
@@ -891,9 +914,19 @@ export function StudentsPage() {
                       <UserAvatar name={s.name} photoUrl={s.photoUrl} size="md" />
                       <div className="min-w-0">
                         <h3 className="text-sm font-bold text-academy-text truncate">
-                          {s.displayName}
+                          <HighlightText
+                            text={s.displayName}
+                            query={debouncedSearch}
+                            terms={s.matchedTerms}
+                          />
                         </h3>
-                        <p className="text-xs text-academy-muted truncate">{s.email}</p>
+                        <p className="text-xs text-academy-muted truncate">
+                          <HighlightText
+                            text={s.email}
+                            query={debouncedSearch}
+                            terms={s.matchedTerms}
+                          />
+                        </p>
                       </div>
                     </div>
                     <StatusPill label={pill.label} variant={pill.variant} />
@@ -1053,25 +1086,57 @@ export function StudentsPage() {
                         <div className="flex items-center gap-2.5">
                           <UserAvatar name={s.name} photoUrl={s.photoUrl} size="sm" />
                           <div>
-                            <p className="font-medium text-academy-text">{s.displayName}</p>
-                            <p className="text-xs text-academy-muted">{s.email}</p>
+                            <p className="font-medium text-academy-text">
+                              <HighlightText
+                                text={s.displayName}
+                                query={debouncedSearch}
+                                terms={s.matchedTerms}
+                              />
+                            </p>
+                            <p className="text-xs text-academy-muted">
+                              <HighlightText
+                                text={s.email}
+                                query={debouncedSearch}
+                                terms={s.matchedTerms}
+                              />
+                            </p>
                           </div>
                         </div>
                       </td>
                       {visibleCols.track && (
                         <td className="py-3.5 pr-4 text-xs text-academy-text whitespace-nowrap">
-                          {s.trackName}
+                          <HighlightText
+                            text={s.trackName}
+                            query={debouncedSearch}
+                            terms={s.matchedTerms}
+                          />
                         </td>
                       )}
                       {visibleCols.batch && (
                         <td className="py-3.5 pr-4 text-xs text-academy-text whitespace-nowrap">
-                          {s.batchName}
+                          <HighlightText
+                            text={s.batchName}
+                            query={debouncedSearch}
+                            terms={s.matchedTerms}
+                          />
                         </td>
                       )}
                       {visibleCols.contact && (
                         <td className="py-3.5 pr-4 text-xs text-academy-muted whitespace-nowrap">
-                          <div>{s.college || '—'}</div>
-                          <div>{s.phone || ''}</div>
+                          <div>
+                            <HighlightText
+                              text={s.college || '—'}
+                              query={debouncedSearch}
+                              terms={s.matchedTerms}
+                            />
+                          </div>
+                          <div>
+                            <HighlightText
+                              text={s.phone || ''}
+                              query={debouncedSearch}
+                              terms={s.matchedTerms}
+                            />
+                          </div>
                         </td>
                       )}
                       {visibleCols.status && (

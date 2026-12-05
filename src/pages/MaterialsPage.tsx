@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Download, ExternalLink, FileText, Link2, Plus, Trash2 } from 'lucide-react';
+import { BookOpen, Download, ExternalLink, FileText, Link2, Plus, Search, Trash2, X } from 'lucide-react';
 import { apiFetch, ApiError, getApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { HighlightText } from '../components/HighlightText';
 import { Select } from '../components/Select';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
 import { StatusPill } from '../components/StatusPill';
@@ -26,6 +27,7 @@ interface MaterialItem {
   batchName: string | null;
   uploadedByLabel: string;
   createdAtIst: string;
+  matchedTerms?: string[];
 }
 
 export function MaterialsPage() {
@@ -38,7 +40,15 @@ export function MaterialsPage() {
   const showTrackFilter = user?.role === 'ADMIN' || user?.role === 'EMPLOYEE';
 
   const [trackId, setTrackId] = useState('all');
+  const [kindFilter, setKindFilter] = useState('ALL');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchInput.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -59,11 +69,16 @@ export function MaterialsPage() {
   });
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['materials', trackId],
-    queryFn: () =>
-      apiFetch<{ materials: MaterialItem[] }>(
-        `/materials${trackId !== 'all' ? `?trackId=${trackId}` : ''}`,
-      ),
+    queryKey: ['materials', trackId, kindFilter, debouncedSearch],
+    queryFn: () => {
+      const qs = new URLSearchParams();
+      if (trackId !== 'all') qs.set('trackId', trackId);
+      if (kindFilter !== 'ALL') qs.set('kind', kindFilter);
+      if (debouncedSearch) qs.set('search', debouncedSearch);
+      return apiFetch<{ materials: MaterialItem[] }>(
+        `/materials${qs.toString() ? `?${qs.toString()}` : ''}`,
+      );
+    },
   });
 
   const compressImageIfNeeded = async (rawFile: File): Promise<File> => {
@@ -162,31 +177,90 @@ export function MaterialsPage() {
         )}
       </div>
 
-      {showTrackFilter && (
-        <div className="w-56">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
+          <Search className="w-4 h-4 text-academy-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search material title, description, batch, or file..."
+            aria-label="Search study materials"
+            className="w-full academy-input min-h-[44px] pl-10 pr-9 text-sm"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput('');
+                setDebouncedSearch('');
+              }}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-academy-muted hover:text-academy-text p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
+        <div className="w-40">
           <Select
-            ariaLabel="Filter by track"
-            value={trackId}
-            onValueChange={setTrackId}
+            ariaLabel="Filter by material kind"
+            value={kindFilter}
+            onValueChange={setKindFilter}
             options={[
-              { value: 'all', label: 'All tracks' },
-              ...(tracksData?.tracks || []).map((t) => ({ value: t.id, label: t.name })),
+              { value: 'ALL', label: 'All types' },
+              { value: 'FILE', label: 'Files / PDFs' },
+              { value: 'LINK', label: 'External links' },
             ]}
           />
         </div>
-      )}
+
+        {showTrackFilter && (
+          <div className="w-56">
+            <Select
+              ariaLabel="Filter by track"
+              value={trackId}
+              onValueChange={setTrackId}
+              options={[
+                { value: 'all', label: 'All tracks' },
+                ...(tracksData?.tracks || []).map((t) => ({ value: t.id, label: t.name })),
+              ]}
+            />
+          </div>
+        )}
+      </div>
 
       {materials.length === 0 ? (
         <EmptyState
           icon={<BookOpen className="w-5 h-5" />}
-          title="No study materials yet"
+          title={debouncedSearch || kindFilter !== 'ALL' || trackId !== 'all' ? 'No matching results found' : 'No study materials yet'}
           description={
-            canManage
-              ? 'Upload PDFs, PPTX slides, ZIP code labs, or reference links for your track.'
-              : 'Course notes and downloads shared by your trainers will appear here.'
+            debouncedSearch || kindFilter !== 'ALL' || trackId !== 'all'
+              ? 'Try a different keyword or clear your active filters.'
+              : canManage
+                ? 'Upload PDFs, PPTX slides, ZIP code labs, or reference links for your track.'
+                : 'Course notes and downloads shared by your trainers will appear here.'
           }
-          actionLabel={canManage ? 'Upload Material' : undefined}
-          onAction={canManage ? () => setModalOpen(true) : undefined}
+          actionLabel={
+            debouncedSearch || kindFilter !== 'ALL' || trackId !== 'all'
+              ? 'Clear filters'
+              : canManage
+                ? 'Upload Material'
+                : undefined
+          }
+          onAction={
+            debouncedSearch || kindFilter !== 'ALL' || trackId !== 'all'
+              ? () => {
+                  setSearchInput('');
+                  setDebouncedSearch('');
+                  setKindFilter('ALL');
+                  setTrackId('all');
+                }
+              : canManage
+                ? () => setModalOpen(true)
+                : undefined
+          }
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-stretch">
@@ -204,10 +278,20 @@ export function MaterialsPage() {
                 </div>
 
                 <div>
-                  <h2 className="text-base font-bold text-academy-text leading-snug">{m.title}</h2>
+                  <h2 className="text-base font-bold text-academy-text leading-snug">
+                    <HighlightText
+                      text={m.title}
+                      query={debouncedSearch}
+                      terms={m.matchedTerms}
+                    />
+                  </h2>
                   {m.description && (
                     <p className="text-xs text-academy-muted mt-1 leading-relaxed">
-                      {m.description}
+                      <HighlightText
+                        text={m.description}
+                        query={debouncedSearch}
+                        terms={m.matchedTerms}
+                      />
                     </p>
                   )}
                 </div>

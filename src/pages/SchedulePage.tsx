@@ -11,6 +11,8 @@ import {
   List,
   Plus,
   RefreshCw,
+  Search,
+  X,
 } from 'lucide-react';
 import { apiFetch, ApiError, getApiUrl } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +20,7 @@ import { useToast } from '../context/ToastContext';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
 import { DateTimeInput } from '../components/DateTimeInput';
+import { HighlightText } from '../components/HighlightText';
 import { JoinClassButton } from '../components/JoinClassButton';
 import { Select } from '../components/Select';
 import { EmptyState, ErrorState, PageSkeleton } from '../components/StateViews';
@@ -58,6 +61,7 @@ interface ScheduledClassItem {
   status: string;
   cancelReason: string | null;
   cancelledByLabel: string | null;
+  matchedTerms?: string[];
 }
 
 export function SchedulePage() {
@@ -71,7 +75,15 @@ export function SchedulePage() {
 
   const [trackId, setTrackId] = useState('all');
   const [batchFilter, setBatchFilter] = useState('all');
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [viewMode, setViewMode] = useState<'list' | 'month' | 'week' | 'day'>('list');
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchInput.trim()), 250);
+    return () => clearTimeout(t);
+  }, [searchInput]);
   const [calDate, setCalDate] = useState(getTodayIstDateInput());
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -111,11 +123,13 @@ export function SchedulePage() {
   });
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['schedule', trackId, batchFilter],
+    queryKey: ['schedule', trackId, batchFilter, debouncedSearch, statusFilter],
     queryFn: () => {
       const qs = new URLSearchParams();
       if (trackId !== 'all') qs.set('trackId', trackId);
       if (batchFilter !== 'all') qs.set('batchId', batchFilter);
+      if (debouncedSearch) qs.set('search', debouncedSearch);
+      if (statusFilter !== 'ALL') qs.set('status', statusFilter);
       return apiFetch<{ classes: ScheduledClassItem[] }>(`/schedule?${qs.toString()}`);
     },
   });
@@ -358,9 +372,8 @@ export function SchedulePage() {
                 key={mode}
                 type="button"
                 onClick={() => setViewMode(mode)}
-                className={`inline-flex items-center gap-1 rounded-full px-3 min-h-[44px] sm:min-h-0 sm:py-1 font-semibold transition-colors ${
-                  viewMode === mode ? 'bg-academy-pill-purpleBg text-academy-text' : 'text-academy-muted'
-                }`}
+                className={`inline-flex items-center gap-1 rounded-full px-3 min-h-[44px] sm:min-h-0 sm:py-1 font-semibold transition-colors ${viewMode === mode ? 'bg-academy-pill-purpleBg text-academy-text' : 'text-academy-muted'
+                  }`}
               >
                 {mode === 'list' ? <List className="w-3 h-3" /> : <CalendarDays className="w-3 h-3" />}
                 <span>{label}</span>
@@ -379,6 +392,31 @@ export function SchedulePage() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
+          <Search className="w-4 h-4 text-academy-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search class topic, batch, course, or trainer..."
+            aria-label="Search schedule"
+            className="w-full academy-input min-h-[44px] pl-10 pr-9 text-sm"
+          />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchInput('');
+                setDebouncedSearch('');
+              }}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-academy-muted hover:text-academy-text p-1"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
         {showTrackFilter && (
           <div className="w-full sm:w-52">
             <Select
@@ -407,15 +445,50 @@ export function SchedulePage() {
             ]}
           />
         </div>
+
+        <div className="w-full sm:w-44">
+          <Select
+            ariaLabel="Filter by class status"
+            value={statusFilter}
+            onValueChange={setStatusFilter}
+            options={[
+              { value: 'ALL', label: 'All statuses' },
+              { value: 'SCHEDULED', label: 'Scheduled' },
+              { value: 'LIVE', label: 'Live' },
+              { value: 'COMPLETED', label: 'Completed' },
+              { value: 'CANCELLED', label: 'Cancelled' },
+            ]}
+          />
+        </div>
       </div>
 
       {classes.length === 0 ? (
         <EmptyState
           icon={<CalendarDays className="w-5 h-5" />}
-          title="No scheduled classes found"
-          description="Schedule a class session in IST to view timings and send automatic reminders."
-          actionLabel={canManage ? 'Schedule Class' : undefined}
-          onAction={canManage ? () => setCreateOpen(true) : undefined}
+          title={debouncedSearch || statusFilter !== 'ALL' ? 'No matching results found' : 'No scheduled classes found'}
+          description={
+            debouncedSearch || statusFilter !== 'ALL'
+              ? 'Try clearing your search or status filter.'
+              : 'Schedule a class session in IST to view timings and send automatic reminders.'
+          }
+          actionLabel={
+            debouncedSearch || statusFilter !== 'ALL'
+              ? 'Clear filters'
+              : canManage
+                ? 'Schedule Class'
+                : undefined
+          }
+          onAction={
+            debouncedSearch || statusFilter !== 'ALL'
+              ? () => {
+                setSearchInput('');
+                setDebouncedSearch('');
+                setStatusFilter('ALL');
+              }
+              : canManage
+                ? () => setCreateOpen(true)
+                : undefined
+          }
         />
       ) : viewMode !== 'list' ? (
         <Card className="space-y-4">
@@ -469,11 +542,10 @@ export function SchedulePage() {
                 .map(({ dt, iso, isToday, dayClasses }) => (
                   <div
                     key={iso}
-                    className={`rounded-2xl border p-3 space-y-2 ${
-                      isToday
-                        ? 'border-academy-primary/70 bg-academy-primary/[0.06]'
-                        : 'border-academy-border/70 bg-academy-bg/70'
-                    }`}
+                    className={`rounded-2xl border p-3 space-y-2 ${isToday
+                      ? 'border-academy-primary/70 bg-academy-primary/[0.06]'
+                      : 'border-academy-border/70 bg-academy-bg/70'
+                      }`}
                   >
                     <div className="flex items-center justify-between text-xs font-semibold">
                       <span className={isToday ? 'text-academy-accent' : 'text-academy-text'}>
@@ -500,11 +572,10 @@ export function SchedulePage() {
                               onClick={() => {
                                 if (canManage && !isCancelled) setReschedTarget(sc);
                               }}
-                              className={`w-full min-h-[44px] text-left rounded-xl border px-3 py-2 text-xs space-y-0.5 ${
-                                isCancelled
-                                  ? 'border-red-500/35 bg-red-500/10 text-red-300 line-through'
-                                  : trackColorClass(sc.trackName)
-                              }`}
+                              className={`w-full min-h-[44px] text-left rounded-xl border px-3 py-2 text-xs space-y-0.5 ${isCancelled
+                                ? 'border-red-500/35 bg-red-500/10 text-red-300 line-through'
+                                : trackColorClass(sc.trackName)
+                                }`}
                             >
                               <p className="font-bold truncate">{sc.batchName}</p>
                               <p className="opacity-85 truncate">
@@ -521,13 +592,12 @@ export function SchedulePage() {
           )}
 
           <div
-            className={`gap-2.5 ${
-              viewMode === 'month'
-                ? 'hidden md:grid md:grid-cols-2 lg:grid-cols-7'
-                : viewMode === 'day'
-                  ? 'grid grid-cols-1'
-                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7'
-            }`}
+            className={`gap-2.5 ${viewMode === 'month'
+              ? 'hidden md:grid md:grid-cols-2 lg:grid-cols-7'
+              : viewMode === 'day'
+                ? 'grid grid-cols-1'
+                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7'
+              }`}
           >
             {calendarDays.map((dt) => {
               const iso = dt.toISOString().slice(0, 10);
@@ -540,11 +610,10 @@ export function SchedulePage() {
                     if (canManage) e.preventDefault();
                   }}
                   onDrop={() => handleDropToDate(iso)}
-                  className={`rounded-2xl border p-2.5 min-h-[116px] space-y-2 transition-colors ${
-                    isToday
-                      ? 'border-academy-primary/70 bg-academy-primary/[0.06]'
-                      : 'border-academy-border/70 bg-academy-bg/70'
-                  }`}
+                  className={`rounded-2xl border p-2.5 min-h-[116px] space-y-2 transition-colors ${isToday
+                    ? 'border-academy-primary/70 bg-academy-primary/[0.06]'
+                    : 'border-academy-border/70 bg-academy-bg/70'
+                    }`}
                 >
                   <div className="flex items-center justify-between text-[11px] font-semibold">
                     <span className={isToday ? 'text-academy-accent' : 'text-academy-muted'}>
@@ -571,13 +640,11 @@ export function SchedulePage() {
                           onClick={() => {
                             if (canManage && !isCancelled) setReschedTarget(sc);
                           }}
-                          className={`rounded-xl border px-2.5 py-2 text-[11px] space-y-0.5 ${
-                            canManage && !isCancelled ? 'cursor-grab active:cursor-grabbing' : ''
-                          } ${
-                            isCancelled
+                          className={`rounded-xl border px-2.5 py-2 text-[11px] space-y-0.5 ${canManage && !isCancelled ? 'cursor-grab active:cursor-grabbing' : ''
+                            } ${isCancelled
                               ? 'border-red-500/35 bg-red-500/10 text-red-300 line-through'
                               : trackColorClass(sc.trackName)
-                          }`}
+                            }`}
                         >
                           <p className="font-bold truncate">{sc.batchName}</p>
                           <p className="opacity-85 truncate">{sc.timeRangeIst}</p>
@@ -599,9 +666,8 @@ export function SchedulePage() {
             return (
               <Card
                 key={sc.id}
-                className={`flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${
-                  isCancelled ? 'opacity-80 border-red-500/25' : ''
-                }`}
+                className={`flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${isCancelled ? 'opacity-80 border-red-500/25' : ''
+                  }`}
               >
                 <div className="space-y-2 min-w-0">
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -616,19 +682,35 @@ export function SchedulePage() {
                   </div>
 
                   <h3
-                    className={`text-base font-bold text-academy-text ${
-                      isCancelled ? 'line-through text-academy-muted' : ''
-                    }`}
+                    className={`text-base font-bold text-academy-text ${isCancelled ? 'line-through text-academy-muted' : ''
+                      }`}
                   >
-                    {sc.courseTitle} — {sc.batchName}
+                    <HighlightText
+                      text={`${sc.courseTitle} — ${sc.batchName}`}
+                      query={debouncedSearch}
+                      terms={sc.matchedTerms}
+                    />
                   </h3>
 
                   <div className="flex flex-wrap items-center gap-3 text-xs text-academy-muted">
                     <span className="inline-flex items-center gap-2">
                       <UserAvatar name={sc.trainerName} photoUrl={sc.trainerPhotoUrl} size="sm" />
-                      <span className="text-academy-text/90 font-medium">{sc.trainerLabel}</span>
+                      <span className="text-academy-text/90 font-medium">
+                        <HighlightText
+                          text={sc.trainerLabel}
+                          query={debouncedSearch}
+                          terms={sc.matchedTerms}
+                        />
+                      </span>
                     </span>
-                    <span>· Topic: {sc.topicTitle}</span>
+                    <span>
+                      · Topic:{' '}
+                      <HighlightText
+                        text={sc.topicTitle}
+                        query={debouncedSearch}
+                        terms={sc.matchedTerms}
+                      />
+                    </span>
                   </div>
 
                   {isCancelled && sc.cancelReason && (
