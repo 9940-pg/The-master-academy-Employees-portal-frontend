@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Trash2, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, Check, Copy, KeyRound, Trash2, UserPlus, Users } from 'lucide-react';
 import { apiFetch, ApiError } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -41,6 +41,8 @@ interface EmployeeDetail {
   roleLabel: string;
   displayName: string;
   status: string;
+  hasPassword?: boolean;
+  setPasswordLink?: string | null;
   isDemo: boolean;
   photoUrl: string | null;
   bio?: string | null;
@@ -101,6 +103,35 @@ export function EmployeesPage() {
   const [confirmTarget, setConfirmTarget] = useState<EmployeeDetail | null>(null);
   const [reassignBlock, setReassignBlock] = useState<BlockDetails | null>(null);
   const [replacementId, setReplacementId] = useState('');
+  const [loginPasswordInput, setLoginPasswordInput] = useState('');
+  const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const setPasswordMutation = useMutation({
+    mutationFn: ({ id, password }: { id: string; password: string }) =>
+      apiFetch(`/employees/${id}/set-password`, {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      }),
+    onSuccess: () => {
+      setLoginPasswordInput('');
+      queryClient.invalidateQueries({ queryKey: ['employee-detail', selectedId] });
+      queryClient.invalidateQueries({ queryKey: ['employees-directory'] });
+      pushToast({
+        tag: 'Login ready',
+        title: 'Password updated',
+        message: 'This employee can now log in immediately using their email & password.',
+        variant: 'success',
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        tag: 'Password error',
+        title: 'Could not set password',
+        message: err instanceof ApiError ? err.message : 'Check password requirements',
+        variant: 'error',
+      });
+    },
+  });
 
   useEffect(() => {
     setSelectedId(routeId || null);
@@ -531,6 +562,71 @@ export function EmployeesPage() {
                     </div>
                   )}
                 </div>
+
+                {isAdmin && (
+                  <div className="academy-card p-5 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-bold text-academy-text flex items-center gap-2">
+                        <KeyRound className="w-4 h-4 text-academy-accent" />
+                        Portal Login Access
+                      </h3>
+                      <StatusPill
+                        label={detail.hasPassword ? 'Password active' : 'No password set'}
+                        variant={detail.hasPassword ? 'green' : 'amber'}
+                      />
+                    </div>
+                    <p className="text-academy-muted leading-relaxed">
+                      {detail.hasPassword
+                        ? `${detail.email} can sign in with their email & password. Enter a new password below to reset it.`
+                        : `${detail.email} does not have a password saved yet and cannot log in until you set one below or share their setup link.`}
+                    </p>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        if (loginPasswordInput.trim()) {
+                          setPasswordMutation.mutate({
+                            id: detail.id,
+                            password: loginPasswordInput.trim(),
+                          });
+                        }
+                      }}
+                      className="flex flex-col sm:flex-row gap-2"
+                    >
+                      <input
+                        type="text"
+                        value={loginPasswordInput}
+                        onChange={(e) => setLoginPasswordInput(e.target.value)}
+                        placeholder="Set login password (e.g. Tma@2026)"
+                        className="flex-1 academy-input min-h-[40px] px-3 text-xs"
+                      />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        withArrow={false}
+                        disabled={setPasswordMutation.isPending || loginPasswordInput.trim().length < 8}
+                      >
+                        {setPasswordMutation.isPending ? 'Saving...' : 'Save password'}
+                      </Button>
+                    </form>
+                    {detail.setPasswordLink && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const url = `${window.location.origin}${detail.setPasswordLink}`;
+                            await navigator.clipboard.writeText(url);
+                            setCopiedInvite(true);
+                            setTimeout(() => setCopiedInvite(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-academy-border px-3 py-1.5 text-[11px] font-semibold text-academy-accent hover:border-academy-primary"
+                        >
+                          {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedInvite ? 'Setup link copied' : 'Copy setup link'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {detail.canDelete && (
                   <div className="rounded-2xl border border-red-500/40 bg-red-500/[0.05] p-5 space-y-3">
