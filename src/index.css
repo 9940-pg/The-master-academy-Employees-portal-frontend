@@ -32,29 +32,6 @@ html[data-theme='dark'] {
   color-scheme: dark;
 }
 
-html[data-theme='light'] {
-  --tma-bg: #f6f4fc;
-  --tma-sidebar: #ffffff;
-  --tma-card-top: #ffffff;
-  --tma-card-bottom: #faf8ff;
-  --tma-border: #dfd8f3;
-  --tma-accent: #6d28d9;
-  --tma-text: #1b1433;
-  --tma-muted: #5b537a;
-  --tma-shadow-card: 0 8px 24px rgba(55, 34, 117, 0.08);
-  --tma-pill-green-bg: #dcfce7;
-  --tma-pill-green-text: #166534;
-  --tma-pill-amber-bg: #fef3c7;
-  --tma-pill-amber-text: #92400e;
-  --tma-pill-grey-bg: #ede9fe;
-  --tma-pill-grey-text: #4c436b;
-  --tma-pill-purple-bg: #ede9fe;
-  --tma-pill-purple-text: #6d28d9;
-  --tma-pill-red-bg: #fee2e2;
-  --tma-pill-red-text: #991b1b;
-  color-scheme: light;
-}
-
 @layer base {
   html {
     scrollbar-gutter: stable;

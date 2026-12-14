@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Camera, Check, HardDrive, Moon, Shield, Sun, Trash2 } from 'lucide-react';
+import { Camera, Check, HardDrive, Shield, Trash2 } from 'lucide-react';
 import { apiFetch, ApiError } from '../lib/api';
 import { formatRoleLabel } from '../lib/person';
 import { useAuth, UserSettings } from '../context/AuthContext';
@@ -57,7 +57,7 @@ interface AdminUsageResponse {
 }
 
 export function SettingsPage() {
-  const { user, refreshUser, logout, theme, toggleTheme } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -468,32 +468,6 @@ export function SettingsPage() {
                   ]}
                 />
               </div>
-            </div>
-
-            <div className="pt-2 border-t border-academy-border/50 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm font-medium text-academy-text">Appearance theme</p>
-                <p className="text-xs text-academy-muted">
-                  Choose Dark (default) or Light mode saved per account on this browser.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="inline-flex items-center gap-2 rounded-full border border-academy-border bg-academy-bg px-4 min-h-[44px] sm:min-h-0 sm:h-9 text-xs font-semibold text-academy-text hover:border-academy-primary transition-colors shrink-0"
-              >
-                {theme === 'dark' ? (
-                  <>
-                    <Moon className="w-3.5 h-3.5 text-academy-accent" />
-                    <span>Dark mode</span>
-                  </>
-                ) : (
-                  <>
-                    <Sun className="w-3.5 h-3.5 text-amber-400" />
-                    <span>Light mode</span>
-                  </>
-                )}
-              </button>
             </div>
           </div>
         </div>

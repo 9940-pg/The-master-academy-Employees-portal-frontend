@@ -17,10 +17,8 @@ import {
   LogOut,
   Megaphone,
   Menu,
-  Moon,
   PlusCircle,
   Settings,
-  Sun,
   Trash2,
   User,
   UserCheck,
@@ -85,7 +83,7 @@ function formatBadgeCount(n: number): string {
 }
 
 export function AppShell() {
-  const { user, logout, theme, toggleTheme, broadcastSync } = useAuth();
+  const { user, logout, broadcastSync } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -531,16 +529,6 @@ export function AppShell() {
                   <span>Install</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-                className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-academy-sidebar border border-academy-border flex items-center justify-center text-academy-text hover:border-academy-primary transition-colors"
-              >
-                {theme === 'dark' ? <Sun className="w-4 h-4 text-academy-accent" /> : <Moon className="w-4 h-4 text-academy-accent" />}
-              </button>
 
               <div className="relative" ref={bellRef}>
                 <button

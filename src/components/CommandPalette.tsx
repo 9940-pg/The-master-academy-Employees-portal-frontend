@@ -12,11 +12,9 @@ import {
   Layers,
   LayoutDashboard,
   Megaphone,
-  Moon,
   Plus,
   Search,
   Settings,
-  Sun,
   User,
   UserCheck,
   UserPlus,
@@ -37,7 +35,7 @@ interface PaletteAction {
 }
 
 export function CommandPalette() {
-  const { user, theme, toggleTheme } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -188,19 +186,8 @@ export function CommandPalette() {
       list.push({ id: 'act-session', group: 'Quick actions', label: 'Submit Session Attendance', icon: <Plus className="w-4 h-4" />, onSelect: go('/add-session') });
     }
 
-    list.push({
-      id: 'act-theme',
-      group: 'Preferences',
-      label: theme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme',
-      icon: theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />,
-      onSelect: () => {
-        toggleTheme();
-        setOpen(false);
-      },
-    });
-
     return list;
-  }, [isAdmin, isEmployee, isStudent, isTrainer, navigate, theme, toggleTheme]);
+  }, [isAdmin, isEmployee, isStudent, isTrainer, navigate]);
 
   interface PaletteActionWithTerms extends PaletteAction {
     matchedTerms?: string[];

@@ -7,7 +7,7 @@ React + TypeScript + Vite single-page web application for **The Master Academy**
 ## Tech Stack
 
 - **Core:** React 18, TypeScript 5, Vite 7
-- **Styling & Components:** Tailwind CSS 3, Radix UI (`@radix-ui/react-dialog`, `@radix-ui/react-select`), `lucide-react` icons, custom dark/light theme system (`Space Grotesk` + `Inter`)
+- **Styling & Components:** Tailwind CSS 3, Radix UI (`@radix-ui/react-dialog`, `@radix-ui/react-select`), `lucide-react` icons, dark Indigo/Purple design system (`Space Grotesk` + `Inter`)
 - **State & Networking:** TanStack Query v5 (`@tanstack/react-query`), React Router v7, React Hook Form + Zod
 - **Charts, Time & Realtime:** Recharts, `date-fns`, `date-fns-tz` (`Asia/Kolkata` + browser timezone formatting), `socket.io-client`
 

@@ -43,8 +43,6 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  theme: 'dark' | 'light';
-  toggleTheme: () => void;
   login: (email: string, password: string) => Promise<AuthUser>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
@@ -79,17 +77,17 @@ function playSubtleChime() {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
 
-  // Apply theme attribute cleanly per user (dark is default)
+  // Lock portal theme consistently to dark mode
   useEffect(() => {
-    const key = user ? `tma_theme_${user.id}` : 'tma_theme_guest';
-    const saved = localStorage.getItem(key);
-    const resolved = saved === 'light' ? 'light' : 'dark';
-    setTheme(resolved);
-    document.documentElement.setAttribute('data-theme', resolved);
+    document.documentElement.setAttribute('data-theme', 'dark');
+    try {
+      localStorage.removeItem(user ? `tma_theme_${user.id}` : 'tma_theme_guest');
+    } catch {
+      // ignore storage errors
+    }
   }, [user]);
 
   const broadcastSync = useCallback((event: string, payload?: unknown) => {
@@ -103,17 +101,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Ignore environments without BroadcastChannel
     }
   }, []);
-
-  const toggleTheme = useCallback(() => {
-    setTheme((prev) => {
-      const next = prev === 'dark' ? 'light' : 'dark';
-      const key = user ? `tma_theme_${user.id}` : 'tma_theme_guest';
-      localStorage.setItem(key, next);
-      document.documentElement.setAttribute('data-theme', next);
-      broadcastSync('theme', { userId: user?.id, theme: next });
-      return next;
-    });
-  }, [user, broadcastSync]);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -142,9 +129,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         queryClient.invalidateQueries({ queryKey: ['notifications'] });
         queryClient.invalidateQueries({ queryKey: ['unread-count'] });
-      } else if (event === 'theme' && payload?.theme) {
-        setTheme(payload.theme);
-        document.documentElement.setAttribute('data-theme', payload.theme);
       } else if (event === 'auth:logout') {
         setUser(null);
         queryClient.clear();
@@ -257,7 +241,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, theme, toggleTheme, login, logout, refreshUser, setUser, broadcastSync }}
+      value={{ user, isLoading, login, logout, refreshUser, setUser, broadcastSync }}
     >
       {children}
     </AuthContext.Provider>
